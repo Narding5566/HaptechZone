@@ -1,0 +1,140 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Skyline Pigeon Fly</title>
+<meta name="claude:search" content="A flappy bird style arcade game where you fly a passenger airliner between skyscrapers at dusk. Tap, click or press space to climb. Crashing sets off an explosion and a game over message.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* layout: one full-screen canvas, single night-sky look */
+:root{--bg:#0b1026;--fg:#fff;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);overflow:hidden;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));box-sizing:border-box;display:flex;justify-content:center}
+canvas{display:block;height:100%;width:100%;max-width:520px;touch-action:none;user-select:none;cursor:pointer}
+</style>
+<canvas id="c" tabindex="0" aria-label="Skyline Pigeon Fly game. Press space or tap to climb."></canvas>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d');
+let W=400,H=700,S=1;
+function size(){const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;S=cv.height/700;W=cv.width/S}
+addEventListener('resize',size);size();
+let best=0;try{best=+localStorage.getItem('sf_best')||0}catch(e){}
+let state,py,vy,towers,score,parts,deadT,scroll=0,spawn,actx;
+const GROUND=660,PX=()=>W*0.28;
+let age,lastTop;
+// 5% faster per point, capped at 60% faster
+const speed=()=>170*Math.min(1.6,1+score*.05);
+function reset(){state='ready';py=320;vy=0;towers=[];score=0;parts=[];deadT=0;spawn=0;age=0;lastTop=null}
+reset();
+function beep(f,d,type,vol){try{const o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.setValueAtTime(f,actx.currentTime);o.frequency.exponentialRampToValueAtTime(f/3,actx.currentTime+d);g.gain.setValueAtTime(vol,actx.currentTime);g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+d);o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+d)}catch(e){}}
+function flap(){
+  try{actx=actx||new AudioContext();actx.resume()}catch(e){}
+  if(state==='dead'){if(deadT>0.8)reset();return}
+  state='play';vy=-370;beep(220,.12,'triangle',.08);
+}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();cv.focus();flap()});
+addEventListener('keydown',e=>{if(['Space','ArrowUp','Enter'].includes(e.code)){e.preventDefault();if(!e.repeat)flap()}});
+function addTower(){
+  const gap=Math.max(165,215-age*.8),twin=Math.random()<.4;
+  const g=twin?gap+20:gap,lo=80,hi=GROUND-g-80;
+  // towers are close together, so each opening stays within reach of the last one
+  const from=lastTop===null?320-g/2:lastTop,a=Math.max(lo,from-55),z=Math.min(hi,from+55),top=a+Math.random()*(z-a);
+  lastTop=top;
+  const col=['#27305c','#323a6b','#1f4a63','#453763'],first=Math.random()*4|0;
+  const make=(dx,w,up,down,i)=>({dx,w,top:top-up,bot:top+g+down,c:col[(first+i)%4],seed:Math.random()*99|0});
+  // twins only step away from the opening, so the flight path stays clear
+  const blocks=twin?[0,1].map(i=>make(i*80,72,Math.random()*35,Math.random()*35,i)):[make(0,84,0,0,0)];
+  const w=twin?152:84;
+  towers.push({x:W+20,w,blocks,done:false});
+  return w;
+}
+function crash(){
+  state='dead';deadT=0;beep(120,.9,'sawtooth',.3);
+  if(score>best){best=score;try{localStorage.setItem('sf_best',best)}catch(e){}}
+  for(let i=0;i<140;i++){const a=Math.random()*6.283,s=60+Math.random()*420;
+    parts.push({x:W/2,y:350,vx:Math.cos(a)*s,vy:Math.sin(a)*s,r:4+Math.random()*16,l:.5+Math.random()*1.1,t:0,c:['#fff3a0','#ffc928','#ff7a1a','#e8361f','#6b6b75'][Math.random()*5|0]})}
+}
+// hit circles along the fuselage and tail: [dx,dy,r]
+const HIT=[[-28,0,8],[-12,0,10],[5,0,10],[22,0,9],[34,1,6],[-32,-17,5]];
+function hits(){
+  const px=PX();
+  if(py+14>GROUND||py<0)return true;
+  return towers.some(t=>t.blocks.some(k=>HIT.some(([dx,dy,r])=>{
+    const cx=px+dx,cy=py+dy,left=t.x+k.dx,nx=Math.max(left,Math.min(cx,left+k.w));
+    return [[0,k.top],[k.bot,GROUND]].some(([a,b])=>(cx-nx)**2+(cy-Math.max(a,Math.min(cy,b)))**2<r*r)})));
+}
+function update(dt){
+  if(state!=='dead')scroll+=dt*speed();
+  if(state==='ready')py=320+Math.sin(performance.now()/300)*8;
+  if(state==='play'){
+    vy+=1100*dt;py+=vy*dt;spawn-=speed()*dt;age+=dt;
+    if(spawn<=0){const w=addTower();spawn=w+94}
+    for(const t of towers){t.x-=speed()*dt;if(!t.done&&t.x+t.w<PX()-30){t.done=true;score++;beep(880,.1,'sine',.1)}}
+    towers=towers.filter(t=>t.x+t.w>-10);
+    if(hits())crash();
+  }
+  if(state==='dead'){deadT+=dt;for(const p of parts){p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.96;p.vy*=.96}}
+}
+function poly(pts,fill){x.fillStyle=fill;x.beginPath();pts.forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.closePath();x.fill()}
+function plane(px,y,a){
+  x.save();x.translate(px,y);x.rotate(a);
+  poly([[-36,-2],[-40,-24],[-29,-24],[-14,-6]],'#d7263d');           // tail fin
+  poly([[-2,-4],[-16,-16],[-8,-16],[14,-4]],'#9aa6bd');              // far wing
+  x.fillStyle='#f4f6fb';x.beginPath();                               // fuselage
+  x.moveTo(-40,-5);x.lineTo(24,-10);x.quadraticCurveTo(44,-7,44,2);x.quadraticCurveTo(40,10,22,10);x.lineTo(-16,10);x.quadraticCurveTo(-32,7,-40,-5);x.fill();
+  x.fillStyle='#d7263d';x.fillRect(-28,3,64,2.5);
+  x.fillStyle='#2b5b9e';for(let i=-22;i<26;i+=7){x.beginPath();x.arc(i,-2,2,0,7);x.fill()}
+  poly([[30,-7],[37,-5],[40,-2],[30,-2]],'#1b2a4a');                 // cockpit
+  poly([[-3,4],[-20,22],[-10,22],[16,5]],'#c3ccdc');                 // near wing
+  x.fillStyle='#7d8aa5';x.beginPath();x.roundRect(-4,12,18,8,4);x.fill(); // engine
+  poly([[-35,-3],[-46,3],[-39,4],[-25,-1]],'#c3ccdc');               // stabilizer
+  x.restore();
+}
+function building(t,y,h,isTop){
+  const cols=t.w>80?4:3,pad=(t.w-(cols*17-7))/2;
+  x.fillStyle=t.c;x.fillRect(t.x,y,t.w,h);
+  x.fillStyle='rgba(255,255,255,.12)';x.fillRect(t.x,y,6,h);
+  let row=0;
+  for(let wy=isTop?y+h-22:y+12;isTop?wy>y-12:wy<y+h-8;wy+=isTop?-18:18,row++)
+    for(let k=0;k<cols;k++){x.fillStyle=(t.seed+row*7+k*13)%5<2?'#ffd56b':'rgba(10,14,36,.65)';x.fillRect(t.x+pad+k*17,wy,10,11)}
+  const edge=isTop?y+h:y,dir=isTop?1:-1;
+  x.fillStyle='#8d97c2';x.fillRect(t.x-4,edge-(isTop?8:0),t.w+8,8);
+  // antenna is decoration only
+  x.fillStyle='#8d97c2';x.fillRect(t.x+t.w/2-1,isTop?edge:edge-14,2,14);
+  x.fillStyle='#ff4040';x.beginPath();x.arc(t.x+t.w/2,edge+dir*15,3,0,7);x.fill();
+}
+function text(s,y,px,color){
+  x.font=`900 ${px}px "Arial Black",system-ui,sans-serif`;x.textAlign='center';x.textBaseline='middle';
+  x.lineWidth=px/7;x.lineJoin='round';x.strokeStyle='#14071f';x.strokeText(s,W/2,y,W-24);x.fillStyle=color;x.fillText(s,W/2,y,W-24);
+}
+function draw(){
+  x.setTransform(S,0,0,S,0,0);
+  if(state==='dead'&&deadT<.5){const k=(.5-deadT)*28;x.translate((Math.random()-.5)*k,(Math.random()-.5)*k)}
+  const g=x.createLinearGradient(0,0,0,GROUND);g.addColorStop(0,'#0b1026');g.addColorStop(.65,'#4a2d6b');g.addColorStop(1,'#f08a5d');
+  x.fillStyle=g;x.fillRect(-20,-20,W+40,740);
+  x.fillStyle='#fff';for(let i=0;i<50;i++)x.fillRect((i*137)%W,(i*89)%300,1.5,1.5);
+  x.fillStyle='rgba(20,16,50,.55)';
+  const off=scroll*.25;
+  for(let i=Math.floor(off/55);i*55-off<W;i++){const h=60+((i*73)%130);x.fillRect(i*55-off,GROUND-h,48,h)}
+  for(const t of towers)for(const k of t.blocks){const b={...k,x:t.x+k.dx};building(b,-20,b.top+20,true);building(b,b.bot,GROUND-b.bot,false)}
+  x.fillStyle='#161a2e';x.fillRect(-20,GROUND,W+40,60);
+  x.fillStyle='#f2c14e';for(let i=-(scroll%60);i<W;i+=60)x.fillRect(i,GROUND+18,30,4);
+  if(state!=='dead')plane(PX(),py,state==='play'?Math.max(-.35,Math.min(.6,vy/900)):0);
+  if(state==='play')text(score,70,54,'#fff');
+  if(state==='ready'){['SKYLINE','PIGEON','FLY'].forEach((w,i)=>text(w,140+i*46,40,'#fff'));text('Tap, click or press Space',450,20,'#ffd56b');if(best)text('Best '+best,485,18,'#fff')}
+  if(state==='dead'){
+    if(deadT<.6){x.globalAlpha=1-deadT/.6;const R=30+deadT*600,f=x.createRadialGradient(W/2,350,0,W/2,350,R);f.addColorStop(0,'#fff');f.addColorStop(.4,'#ffc928');f.addColorStop(1,'rgba(232,54,31,0)');x.fillStyle=f;x.fillRect(0,0,W,700);x.globalAlpha=1}
+    for(const p of parts){if(p.t>p.l)continue;x.globalAlpha=1-p.t/p.l;x.fillStyle=p.c;x.beginPath();x.arc(p.x,p.y,p.r*(1+p.t),0,7);x.fill()}
+    x.globalAlpha=1;
+    // lingering fireball behind the words
+    const n=18;for(const [R,c] of [[150,'#e8361f'],[112,'#ff7a1a'],[76,'#ffc928']]){const s=Math.min(1,deadT*5);poly(Array.from({length:n*2},(_,i)=>{const a=i*Math.PI/n,r=R*s*(i%2?.68:1)*(1+Math.sin(deadT*9+i)*.04);return[W/2+Math.cos(a)*r,350+Math.sin(a)*r]}),c)}
+    text('GAME OVER',335,52,'#fff');
+    // made-up words, deliberately meaningless
+    text('بلفطون قشمران',390,28,'#fff');
+    text(`Score ${score}   Best ${best}`,540,22,'#fff');
+    if(deadT>.8)text('Tap or press Space to fly again',580,18,'#ffd56b');
+  }
+}
+let last=performance.now();
+function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script>
+
+</body></html>
