@@ -21,6 +21,26 @@
         text-shadow: 0 0 8px #1e90ff;
     }
 
+    /* PLAY LINK */
+    #playLink {
+        text-align: center;
+    }
+
+    #playLink a {
+        display: inline-block;
+        padding: 12px 22px;
+        border-radius: 10px;
+        background: #ffb627;
+        color: #14161d;
+        font-weight: bold;
+        text-decoration: none;
+    }
+
+    #playLink a:hover,
+    #playLink a:focus-visible {
+        background: #ffc95c;
+    }
+
     /* FILTERS */
     #filters {
         display: flex;
@@ -170,6 +190,10 @@
 <body>
 
 <h1>HaptechZone Game List</h1>
+
+<div id="playLink">
+    <a href="/counterflow-rider">Play Counterflow Rider</a>
+</div>
 
 <div id="filters">
     <input id="searchInput" type="text" placeholder="Search games..." oninput="applyFilters()">
