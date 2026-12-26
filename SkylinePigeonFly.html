@@ -19,21 +19,32 @@ let best=0;try{best=+localStorage.getItem('sf_best')||0}catch(e){}
 let state,py,vy,towers,score,parts,deadT,scroll=0,spawn,actx;
 const GROUND=660,PX=()=>W*0.28;
 let age,lastTop,smoke,puff;
-// original looping tune, made in the browser (0 = rest), one entry per eighth note
-const TUNE=[440,0,523,659,587,0,523,494,440,0,523,659,784,659,587,0],BASS=[110,87,98,82];
+// original looping tune in the Hijaz scale (0 = rest), one entry per eighth note
+const D=293.66,Eb=311.13,Fs=369.99,G=392,A=440,Bb=466.16,C=523.25,D2=587.33;
+const TUNE=[D,0,Eb,Fs,G,Fs,Eb,D, Fs,G,A,0,Bb,A,G,Fs, A,Bb,C,D2,C,Bb,A,G, Fs,G,Fs,Eb,D,0,D,0];
+// maqsum drum pattern: 1 = dum (deep), 2 = tek (sharp)
+const DRUM=[1,2,0,2,1,0,2,0];
 let muted=false,step=0,nextNote=0;
-function note(f,t,d,type,vol){const o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+d)}
+function note(f,t,d,type,vol,end,cut){const o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(end)o.frequency.exponentialRampToValueAtTime(end,t+d);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);
+  let out=o;if(cut){const l=actx.createBiquadFilter();l.type='lowpass';l.frequency.value=cut;o.connect(l);out=l}
+  out.connect(g).connect(actx.destination);o.start(t);o.stop(t+d)}
 function music(){
   if(!actx||muted||state!=='play')return;
   if(nextNote<actx.currentTime)nextNote=actx.currentTime+.02;
   while(nextNote<actx.currentTime+.15){
-    const i=step%TUNE.length;
-    if(TUNE[i])note(TUNE[i],nextNote,.18,'square',.025);
-    if(i%2===0)note(BASS[i/4|0],nextNote,.3,'triangle',.09);
-    step++;nextNote+=.19;
+    const i=step%TUNE.length,f=TUNE[i],hit=DRUM[i%8];
+    if(f){ // plucked, oud-like, with a quick grace note on the first beat of each bar
+      const lead=i%8===0?.05:0;
+      if(lead)note(f*1.0667,nextNote,lead,'sawtooth',.05,0,1800);
+      note(f,nextNote+lead,.3,'sawtooth',.08,0,1800);
+    }
+    if(hit===1)note(140,nextNote,.18,'sine',.22,55);
+    if(hit===2)note(900,nextNote,.05,'square',.04,400);
+    if(i%8===0)note(D/2,nextNote,1.4,'triangle',.06); // drone
+    step++;nextNote+=.18;
   }
 }
-// 5% faster per point, capped at 60% faster
+// 5% faster per point, with no limit
 const speed=()=>170*(1+score*.05);
 function reset(){state='ready';py=320;vy=0;towers=[];score=0;parts=[];deadT=0;spawn=0;age=0;lastTop=null;smoke=[];puff=0}
 reset();
@@ -88,7 +99,7 @@ function update(dt){
     for(const t of towers){t.x-=speed()*dt;if(!t.done&&t.x+t.w<PX()-30){t.done=true;score++;beep(880,.1,'sine',.1)}}
     towers=towers.filter(t=>t.x+t.w>-10);
     if(hits())crash();
-    // engine trouble starts 3 seconds into the flight
+    // engine trouble from take-off
     puff-=dt;
     if(puff<=0){puff=.045;const a=Math.max(-.35,Math.min(.6,vy/900)),c=Math.cos(a),n=Math.sin(a);
       smoke.push({x:PX()-36*c+8*n,y:py-36*n-8*c,vy:-15-Math.random()*40,r:4+Math.random()*3,t:0,fire:Math.random()<.25})}
